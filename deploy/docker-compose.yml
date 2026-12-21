@@ -1,0 +1,33 @@
+# Self-hosted stack for a 1.5–2 GB RAM host (VPS, Fly.io, Railway, Cloud Run, etc.).
+# Runs the fine-tuned Qwen3-0.6B model pinned in RAM via llama-server alongside the Go bot.
+services:
+  riddle-llm:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.llm
+      args:
+        MODEL_URL: ${MODEL_URL:?Set MODEL_URL to your hosted Q4_K_M .gguf URL}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  bot:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.bot
+    restart: unless-stopped
+    depends_on:
+      riddle-llm:
+        condition: service_healthy
+    environment:
+      TEST: ${TEST:-}
+      CATEGORY: ${CATEGORY:-}
+      MOD_BOT_TOKEN: ${MOD_BOT_TOKEN:-}
+      SCHEDULE_BOT_TOKEN: ${SCHEDULE_BOT_TOKEN:-}
+      RIDDLE_LLM_URL: http://riddle-llm:8080/v1
+      RIDDLE_LLM_MODEL: riddle-qwen3-0.6b

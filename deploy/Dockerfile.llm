@@ -1,0 +1,28 @@
+# Lightweight single-model CPU inference server using llama.cpp.
+# Downloads the quantized Q4_K_M GGUF at image build time so container restarts are instant.
+#
+# Build example:
+#   docker build -f deploy/Dockerfile.llm \
+#     --build-arg MODEL_URL="https://huggingface.co/<user>/riddle-qwen3-0.6b/resolve/main/riddle-qwen3-0.6b-q4_k_m.gguf" \
+#     -t riddle-llm .
+
+FROM ghcr.io/ggml-org/llama.cpp:server
+
+ARG MODEL_URL
+ENV MODEL_PATH=/models/riddle-qwen3-0.6b-q4_k_m.gguf
+
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /models
+
+RUN test -n "$MODEL_URL" || (echo "ERROR: pass --build-arg MODEL_URL=https://..." && exit 1) \
+    && curl -fL "$MODEL_URL" -o "$MODEL_PATH"
+
+EXPOSE 8080
+
+# -c 512: tiny KV cache (1-word prompt + 2-4 line riddle)
+# -n 80:  cap output tokens for fast replies
+# --alias: stable OpenAI-compatible model name expected by the Go service
+ENTRYPOINT ["/app/llama-server"]
+CMD ["-m", "/models/riddle-qwen3-0.6b-q4_k_m.gguf", "--host", "0.0.0.0", "--port", "8080", "-c", "512", "-n", "80", "--alias", "riddle-qwen3-0.6b"]
