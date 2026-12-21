@@ -1,0 +1,17 @@
+# Use this Modelfile after exporting your merged Q4_K_M GGUF from training/train_qwen3_0_6b.py.
+# Note: Ollama 0.34.1+ removed the ADAPTER directive, so always point FROM at the merged .gguf file.
+#
+# Build:
+#   ollama create super-mario-llama -f Modelfile.finetuned
+# Run:
+#   ollama run super-mario-llama "Shadow"
+
+FROM ./training/out/riddle-qwen3-0.6b/gguf/riddle-qwen3-0.6b-q4_k_m.gguf
+
+SYSTEM """Generate a short, clever 2-4 line rhyming riddle for the given word. Never include the word itself."""
+
+# Tight limits for fast CPU replies on a single-task model
+PARAMETER num_ctx 512
+PARAMETER num_predict 80
+PARAMETER temperature 0.6
+PARAMETER top_p 0.9
