@@ -499,6 +499,28 @@ func handleCommand(bot *tgbotapi.BotAPI, message *tgbotapi.Message, client *mong
 
 	case "modsettings":
 		sendSettingsMenu(bot, chatID, threadID, settings)
+
+	case "kahf":
+		if err := sendKahfReminder(bot, chatID, threadID); err != nil {
+			log.Printf("Failed to send Al-Kahf reminder to chat %d: %v", chatID, err)
+		}
+
+	case "athkar":
+		var morning bool
+		switch strings.ToLower(strings.TrimSpace(message.CommandArguments())) {
+		case "morning", "صباح", "الصباح":
+			morning = true
+		case "evening", "مساء", "المساء":
+			morning = false
+		case "":
+			morning = isMorningNow()
+		default:
+			sendMessage(bot, chatID, threadID, "Usage: `/athkar [morning|evening]`")
+			return
+		}
+		if err := sendAthkar(bot, chatID, threadID, morning); err != nil {
+			log.Printf("Failed to send athkar to chat %d: %v", chatID, err)
+		}
 	}
 }
 
@@ -532,6 +554,21 @@ func handleCallbackQuery(bot *tgbotapi.BotAPI, callback *tgbotapi.CallbackQuery,
 
 	case callback.Data == "toggle_scam_detection":
 		settings.ScamDetection = !settings.ScamDetection
+		SaveChatSettings(client, settings)
+		updateSettingsMenu(bot, callback.Message, settings)
+		bot.AnswerCallbackQuery(tgbotapi.NewCallback(callback.ID, "Settings updated."))
+
+	// Reminders are posted into the forum topic they were enabled from.
+	case callback.Data == "toggle_kahf_reminder":
+		settings.KahfReminder = !settings.KahfReminder
+		settings.KahfThreadID = threadID
+		SaveChatSettings(client, settings)
+		updateSettingsMenu(bot, callback.Message, settings)
+		bot.AnswerCallbackQuery(tgbotapi.NewCallback(callback.ID, "Settings updated."))
+
+	case callback.Data == "toggle_daily_athkar":
+		settings.DailyAthkar = !settings.DailyAthkar
+		settings.AthkarThreadID = threadID
 		SaveChatSettings(client, settings)
 		updateSettingsMenu(bot, callback.Message, settings)
 		bot.AnswerCallbackQuery(tgbotapi.NewCallback(callback.ID, "Settings updated."))
@@ -765,12 +802,28 @@ func getSettingsKeyboard(settings *ModChatSettings) tgbotapi.InlineKeyboardMarku
 		scamText = "🟢 Scam Detection: ON"
 	}
 
+	kahfText := "🔴 Friday Surah Al-Kahf: OFF"
+	if settings.KahfReminder {
+		kahfText = "🟢 Friday Surah Al-Kahf: ON"
+	}
+
+	athkarText := "🔴 Daily Athkar: OFF"
+	if settings.DailyAthkar {
+		athkarText = "🟢 Daily Athkar: ON"
+	}
+
 	return tgbotapi.NewInlineKeyboardMarkup(
 		tgbotapi.NewInlineKeyboardRow(
 			tgbotapi.NewInlineKeyboardButtonData(linkText, "toggle_block_links"),
 		),
 		tgbotapi.NewInlineKeyboardRow(
 			tgbotapi.NewInlineKeyboardButtonData(scamText, "toggle_scam_detection"),
+		),
+		tgbotapi.NewInlineKeyboardRow(
+			tgbotapi.NewInlineKeyboardButtonData(kahfText, "toggle_kahf_reminder"),
+		),
+		tgbotapi.NewInlineKeyboardRow(
+			tgbotapi.NewInlineKeyboardButtonData(athkarText, "toggle_daily_athkar"),
 		),
 	)
 }
@@ -836,6 +889,9 @@ func sendModBotHelp(bot *tgbotapi.BotAPI, chatID int64, threadID int) {
 		"`/adddomain <domain>` - allow a domain\n" +
 		"`/deldomain <domain>` - remove an allowed domain\n" +
 		"`/purge <count>` - delete the last <count> messages before the command\n" +
+		"`/modsettings` - toggle link/scam filters, Friday Surah Al-Kahf and daily athkar\n" +
+		"`/kahf` - send the Surah Al-Kahf reminder now\n" +
+		"`/athkar [morning|evening]` - send athkar now\n" +
 		"`/globalban` / `/globalunban` / `/addglobaladmin` / `/removeglobaladmin` - global moderation commands\n"
 
 	msg := tgbotapi.NewMessage(chatID, msgText)

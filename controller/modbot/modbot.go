@@ -24,6 +24,9 @@ func StartModBot(token string) error {
 	// Load settings from DB
 	loadSettings(client)
 
+	// Friday Surah Al-Kahf and daily morning/evening athkar
+	startIslamicReminders(bot)
+
 	u := tgbotapi.NewUpdate(0)
 	u.Timeout = 60
 

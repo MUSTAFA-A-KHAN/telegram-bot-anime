@@ -28,6 +28,13 @@ type ModChatSettings struct {
 	ScamKeywords   []string              `bson:"scam_keywords"`
 	AllowedDomains []string              `bson:"allowed_domains"`
 	Rules          map[string]ModRuleDoc `bson:"rules"` // TriggerWord as key for O(1) lookups
+
+	// Islamic reminders (see reminders.go). The thread IDs are the forum
+	// topics the reminders were enabled from; 0 posts to the main chat.
+	KahfReminder   bool `bson:"kahf_reminder"`
+	KahfThreadID   int  `bson:"kahf_thread_id"`
+	DailyAthkar    bool `bson:"daily_athkar"`
+	AthkarThreadID int  `bson:"athkar_thread_id"`
 }
 
 // UserViolationDoc tracks infractions for a user in a specific chat
@@ -81,15 +88,13 @@ func GetChatSettings(chatID int64) *ModChatSettings {
 	settingsMutex.RUnlock()
 
 	if exists {
-		// Return a copy to avoid data races when reading/writing concurrently
-		copySettings := &ModChatSettings{
-			ChatID:         settings.ChatID,
-			BlockLinks:     settings.BlockLinks,
-			ScamDetection:  settings.ScamDetection,
-			ScamKeywords:   append([]string(nil), settings.ScamKeywords...),
-			AllowedDomains: append([]string(nil), settings.AllowedDomains...),
-			Rules:          make(map[string]ModRuleDoc),
-		}
+		// Return a copy to avoid data races when reading/writing concurrently.
+		// Copy by value so scalar fields are never dropped, then deep-copy slices/maps.
+		copyValue := *settings
+		copySettings := &copyValue
+		copySettings.ScamKeywords = append([]string(nil), settings.ScamKeywords...)
+		copySettings.AllowedDomains = append([]string(nil), settings.AllowedDomains...)
+		copySettings.Rules = make(map[string]ModRuleDoc)
 		for k, v := range settings.Rules {
 			copySettings.Rules[k] = v
 		}
